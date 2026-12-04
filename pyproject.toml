@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pulsekit"
+version = "0.1.0"
+description = "Reusable cleaning and transformation tools for squad delivery data"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Mohammad Saeed Nahlous", email = "mohammad.saeed.nahlous@motopp.nl" }]
+dependencies = []  # add what your date normalizer needs, e.g. "python-dateutil>=2.9"
+
+[project.optional-dependencies]
+# pip install -e ".[dev]"
+dev = [
+    "pytest>=8",
+    "pytest-cov>=5",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "pre-commit>=3.7",
+    "bandit>=1.7",
+    "pip-audit>=2.7",
+]
+# pip install -e ".[spark]"  (from week 2)
+spark = ["pyspark>=3.5"]
+
+[project.urls]
+Homepage = "https://github.com/MohammadSaeedNahlous-motopp/squad-pulse"
+Source = "https://github.com/MohammadSaeedNahlous-motopp/squad-pulse"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# ---------- Tool settings ----------
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=pulsekit --cov-report=term-missing --cov-fail-under=80"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+
+[tool.bandit]
+exclude_dirs = ["tests"]
