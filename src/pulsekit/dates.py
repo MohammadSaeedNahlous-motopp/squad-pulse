@@ -6,7 +6,7 @@ from dateutil import parser
 from pulsekit.exceptions import InvalidDateError
 
 
-def parse_date(val) -> datetime:
+def parse_date(val: str | int | float | date) -> datetime:
     # Handle empty strings
     if isinstance(val, str) and not val.strip():
         raise InvalidDateError("Empty spaces are not allowed!")
@@ -34,7 +34,7 @@ def parse_date(val) -> datetime:
         raise InvalidDateError(f"Value error: {val!r}") from err
 
 
-def _from_unix(unix_val) -> datetime:
+def _from_unix(unix_val: str | int | float) -> datetime:
     float_val = float(unix_val)
 
     # Milliseconds check

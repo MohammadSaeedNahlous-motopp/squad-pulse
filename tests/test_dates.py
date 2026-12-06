@@ -101,7 +101,7 @@ def test_date_becomes_midnight_utc() -> None:
 
 
 @pytest.mark.parametrize("value", ["2026-12-04", "04/12/2026", TS_SECONDS, date(2026, 12, 4)])
-def test_result_is_always_timezone_aware_utc(value: object) -> None:
+def test_result_is_always_timezone_aware_utc(value: str | int | float | date) -> None:
     result = parse_date(value)
     assert isinstance(result, datetime)
     assert result.tzinfo is not None
@@ -133,7 +133,7 @@ def test_future_dates_are_allowed() -> None:
 )
 def test_rejects_invalid_input(value: object) -> None:
     with pytest.raises(InvalidDateError):
-        parse_date(value)
+        parse_date(value)  # type: ignore[arg-type]
 
 
 def test_error_message_contains_the_bad_value() -> None:
