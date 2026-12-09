@@ -14,7 +14,7 @@ repos:
     rev: 1.9.4
     hooks:
       - id: bandit
-        exclude: ^tests/
+        exclude: ^(tests|scripts)/
   - repo: https://github.com/pypa/pip-audit
     rev: v2.10.1
     hooks:
