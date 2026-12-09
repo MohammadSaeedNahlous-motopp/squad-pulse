@@ -10,13 +10,19 @@ normalize_squad_name:
     Matches a messy name to the correct spelling in known_names.
     Ignores case and extra spaces, fixes small typos (logged),
     raises UnknownSquadError when nothing is close enough.
+
+drop_duplicates:
+    Keeps the first row for each value of `key`, in the original order.
+    Only the key is compared, so near-duplicates are dropped too.
+    Raises SchemaError when a row has no `key` column.
 """
 
 import logging
+from typing import Any
 
 import pytest
 
-from pulsekit.cleaning import normalize_squad_name, normalize_status
+from pulsekit.cleaning import drop_duplicates, normalize_squad_name, normalize_status
 from pulsekit.exceptions import PulsekitError, SchemaError, UnknownSquadError
 
 # ===========================================================================
@@ -335,3 +341,159 @@ def test_result_is_always_a_known_name(name: str) -> None:
 def test_works_with_any_list_of_names() -> None:
     # The function doesn't know about our 20 squads: it uses what it's given.
     assert normalize_squad_name("ALPHA", ["Alpha", "Beta"]) == "Alpha"
+
+
+# ===========================================================================
+# drop_duplicates
+# ===========================================================================
+
+
+def ids(rows: list[dict[str, Any]], key: str = "deployment_id") -> list[str]:
+    """Helper: just the ids, so the asserts stay short."""
+    return [row[key] for row in rows]
+
+
+# ---------------------------------------------------------------------------
+# 1. Rows without duplicates stay the same
+# ---------------------------------------------------------------------------
+
+
+def test_no_duplicates_keeps_everything() -> None:
+    rows = [
+        {"deployment_id": "DEP001"},
+        {"deployment_id": "DEP002"},
+        {"deployment_id": "DEP003"},
+    ]
+    assert drop_duplicates(rows, key="deployment_id") == rows
+
+
+def test_empty_list_gives_empty_list() -> None:
+    assert drop_duplicates([], key="deployment_id") == []
+
+
+# ---------------------------------------------------------------------------
+# 2. Exact duplicates are removed
+# ---------------------------------------------------------------------------
+
+
+def test_exact_duplicate_is_removed() -> None:
+    rows = [
+        {"deployment_id": "DEP001", "status": "success"},
+        {"deployment_id": "DEP001", "status": "success"},
+    ]
+    assert drop_duplicates(rows, key="deployment_id") == [rows[0]]
+
+
+def test_many_copies_become_one() -> None:
+    rows = [{"deployment_id": "DEP001"} for _ in range(5)]
+    assert len(drop_duplicates(rows, key="deployment_id")) == 1
+
+
+# ---------------------------------------------------------------------------
+# 3. Near-duplicates are removed too (only the key is compared)
+# ---------------------------------------------------------------------------
+
+
+def test_near_duplicate_is_removed() -> None:
+    rows = [
+        {"deployment_id": "DEP001", "squad_id": "SQ001"},
+        {"deployment_id": "DEP001", "squad_id": " sq001 "},  # like the generator makes
+    ]
+    assert drop_duplicates(rows, key="deployment_id") == [rows[0]]
+
+
+# ---------------------------------------------------------------------------
+# 4. The FIRST row wins, and the order stays the same
+# ---------------------------------------------------------------------------
+
+
+def test_first_row_is_kept() -> None:
+    rows = [
+        {"squad_id": "SQ001", "squad_name": "Metron"},
+        {"squad_id": "SQ001", "squad_name": "METRON"},
+        {"squad_id": "SQ001", "squad_name": "  metron "},
+    ]
+    result = drop_duplicates(rows, key="squad_id")
+    assert result == [{"squad_id": "SQ001", "squad_name": "Metron"}]
+
+
+def test_order_is_kept() -> None:
+    rows = [
+        {"deployment_id": "DEP003"},
+        {"deployment_id": "DEP001"},
+        {"deployment_id": "DEP003"},
+        {"deployment_id": "DEP002"},
+        {"deployment_id": "DEP001"},
+    ]
+    result = drop_duplicates(rows, key="deployment_id")
+    assert ids(result) == ["DEP003", "DEP001", "DEP002"]
+
+
+# ---------------------------------------------------------------------------
+# 5. The key decides what "the same" means
+# ---------------------------------------------------------------------------
+
+
+def test_same_squad_different_ids_are_not_duplicates() -> None:
+    # Two deployments by the same squad are two real deployments.
+    rows = [
+        {"deployment_id": "DEP001", "squad_id": "SQ001"},
+        {"deployment_id": "DEP002", "squad_id": "SQ001"},
+    ]
+    assert drop_duplicates(rows, key="deployment_id") == rows
+
+
+def test_different_key_gives_different_result() -> None:
+    rows = [
+        {"deployment_id": "DEP001", "squad_id": "SQ001"},
+        {"deployment_id": "DEP002", "squad_id": "SQ001"},
+    ]
+    assert len(drop_duplicates(rows, key="deployment_id")) == 2
+    assert len(drop_duplicates(rows, key="squad_id")) == 1
+
+
+@pytest.mark.parametrize("key", ["squad_id", "deployment_id", "pr_id", "incident_id"])
+def test_works_for_every_file_key(key: str) -> None:
+    rows = [{key: "A"}, {key: "B"}, {key: "A"}]
+    assert ids(drop_duplicates(rows, key=key), key=key) == ["A", "B"]
+
+
+def test_keys_are_compared_exactly() -> None:
+    # Ids are not cleaned here: "DEP001" and "dep001" are different values.
+    rows = [{"deployment_id": "DEP001"}, {"deployment_id": "dep001"}]
+    assert len(drop_duplicates(rows, key="deployment_id")) == 2
+
+
+# ---------------------------------------------------------------------------
+# 6. Works with JSON-style rows (lists inside)
+# ---------------------------------------------------------------------------
+
+
+def test_rows_with_lists_inside() -> None:
+    rows = [
+        {"deployment_id": "DEP001", "commit_ids": ["a1", "b2"]},
+        {"deployment_id": "DEP001", "commit_ids": ["a1", "b2"]},
+    ]
+    assert drop_duplicates(rows, key="deployment_id") == [rows[0]]
+
+
+# ---------------------------------------------------------------------------
+# 7. The input list is not changed
+# ---------------------------------------------------------------------------
+
+
+def test_input_is_not_changed() -> None:
+    rows = [{"deployment_id": "DEP001"}, {"deployment_id": "DEP001"}]
+    drop_duplicates(rows, key="deployment_id")
+    assert len(rows) == 2  # the caller's list still has both rows
+
+
+# ---------------------------------------------------------------------------
+# 8. A row without the key column raises SchemaError
+# ---------------------------------------------------------------------------
+
+
+def test_missing_key_column_raises() -> None:
+    rows = [{"deployment_id": "DEP001"}, {"squad_id": "SQ001"}]
+    with pytest.raises(SchemaError, match="deployment_id"):
+        drop_duplicates(rows, key="deployment_id")
